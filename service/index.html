@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gowalla · 签到数据管理</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<aside>
+  <a class="brand" href="/"><span class="brand-mark"><svg aria-hidden="true" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="m9 10.5 6.7-3.2M9 13.5l6.7 3.2"/></svg></span><span>Gowalla<small>签到数据管理</small></span></a>
+  <nav aria-label="系统导航"><a href="/" data-nav="home"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><rect x="3" y="16" width="8" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/></svg>入库概况</a><a href="/quality" data-nav="quality"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.4 2.4 7.3 7.5 10 5.1-2.7 7.5-5.6 7.5-10V6L12 3Z"/><path d="m9 11.9 2.1 2.1 4-4.1"/></svg>质量检查</a><a href="/query" data-nav="query"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.3"/><path d="m15 15 5 5"/></svg>签到查询</a></nav>
+  <div class="aside-foot"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><div>PostgreSQL<small>本地双节点存储</small></div></div>
+</aside>
+<main>
+  <header><span>工作区 <i>/</i> <b id="crumb">入库概况</b></span><span class="status"><i></i>本地工作区</span></header>
+  <div class="content">
+  <div class="heading"><h1 id="title">入库概况</h1><p id="subtitle"></p></div>
+  <div id="alert" role="status" hidden></div>
+  <section id="home" hidden>
+    <div class="hero"><div class="hero-main"><span class="hero-k">有效入库签到</span><strong id="valid">—</strong><span class="hero-note">条记录 <i></i> 两个独立存储节点</span></div>
+      <div class="hero-other"><div><label>原始记录</label><b id="raw">—</b></div><div><label>入库保留率</label><b id="yield">—</b></div></div>
+    </div>
+    <div class="overview-grid">
+      <article class="panel shard-panel"><div class="panel-head"><h2>节点分布</h2><span class="meta">独立数据库计数</span></div>
+      <div class="split-bar" aria-hidden="true"><span id="split-a"></span><span id="split-b"></span></div>
+      <div id="shards"></div></article>
+      <article class="panel"><div class="panel-head"><h2>清洗结果</h2><a href="/quality">查看样例 ↗</a></div><div id="clean-stats"></div></article>
+    </div>
+    <article class="panel batch-panel"><div class="panel-head"><h2>当前导入批次</h2><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v6h5M9 12h7M9 16h5"/></svg></div>
+      <dl class="batch-info"><div><dt>源文件</dt><dd id="filename">—</dd></div><div><dt>导入时间</dt><dd id="started">—</dd></div><div><dt>总耗时</dt><dd id="seconds">—</dd></div><div><dt>清洗规则版本</dt><dd id="version">—</dd></div></dl>
+    </article>
+  </section>
+  <section id="quality" hidden>
+    <div id="quality-tabs" class="quality-tabs" aria-label="选择样例类别"></div>
+    <article class="panel quality-panel"><div class="panel-head"><h2 id="quality-heading"></h2><span id="quality-source" class="meta">来源 · 当前导入批次</span></div><p id="quality-rule" class="rule"></p><div id="quality-items"></div></article>
+  </section>
+  <section id="query" hidden>
+    <article class="panel query-controls"><h2>查询条件</h2>
+      <form id="filters"><label>用户 ID<input name="uid" id="uid" required pattern="[0-9]+" inputmode="numeric" placeholder="输入用户 ID" autocomplete="off"></label><label>开始日期（UTC）<input name="start" id="start" type="date"></label><label>结束日期（UTC）<input name="end" id="end" type="date"></label><button class="primary" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.3"/><path d="m15 15 5 5"/></svg>查询</button></form>
+      <div class="example-row"><span>示例用户</span><button id="example-a" type="button" disabled>节点 A</button><button id="example-b" type="button" disabled>节点 B</button></div>
+    </article>
+    <article class="panel result-panel"><div class="panel-head"><h2>签到记录</h2><span class="meta" id="result-meta"></span></div><div id="results" aria-live="polite"></div><div id="pager" hidden><button id="prev">上一页</button><span id="page-number"></span><button id="next">下一页</button></div></article>
+  </section>
+  </div>
+</main></div></body></html>

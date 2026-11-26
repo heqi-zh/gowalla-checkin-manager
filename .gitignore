@@ -1,0 +1,11 @@
+/runtime/
+__pycache__/
+*.py[cod]
+.DS_Store
+/.env
+/.env.*
+/*.gz
+/*.pdf
+/*.zip
+/results/batches/*
+!/results/batches/b_9ce2c61d2e664e2d8e4849ff8e2f2548/

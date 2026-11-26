@@ -1,0 +1,19 @@
+test_empty_source_replaces_old_outputs (test_cleaning.CleaningTests) ... ok
+test_exact_decimal_coordinates_on_memory_and_disk (test_cleaning.CleaningTests) ... ok
+test_missing_field_is_invalid_even_when_other_four_match (test_cleaning.CleaningTests) ... ok
+test_ordered_sharding_normalization_and_audit (test_cleaning.CleaningTests) ... ok
+test_reordered_users_and_spill (test_cleaning.CleaningTests) ... ok
+test_validates_fields_and_caps_only_display_samples (test_cleaning.CleaningTests) ... ok
+test_invalid_requests_do_not_query_database (test_service.ServiceTest) ... ok
+test_odd_user_and_empty_result (test_service.ServiceTest) ... ok
+test_user_zero_precision_and_next_page (test_service.ServiceTest) ... ok
+test_coordinate_and_time_precision (test_storage.NodeIntegrationTests) ... ok
+test_misrouted_row_rolls_back_whole_batch (test_storage.NodeIntegrationTests) ... ok
+test_query_each_shard (test_storage.NodeIntegrationTests) ... ok
+test_invalid_batch_name (test_storage.RoutingTests) ... ok
+test_shard_key (test_storage.RoutingTests) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 1.751s
+
+OK

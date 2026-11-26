@@ -1,0 +1,23 @@
+{
+  "batch": "b_9ce2c61d2e664e2d8e4849ff8e2f2548",
+  "passed": true,
+  "checked_at": "2026-11-26T18:56:20.374Z",
+  "examples": {
+    "A": 0,
+    "B": 1
+  },
+  "ambiguity_lines": [
+    182436,
+    182437
+  ],
+  "checks": [
+    "概况与数据库计数",
+    "质量样例",
+    "示例 A/B",
+    "分页",
+    "UTC 单日筛选",
+    "歧义两行仍可查询",
+    "空结果"
+  ],
+  "javascript_errors": []
+}

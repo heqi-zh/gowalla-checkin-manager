@@ -1,0 +1,17 @@
+批次 b_7ac4a7fbdabf4ce0aa8930c10379c206，开始全量清洗
+导入节点 A
+导入节点 B
+{
+  "batch": "b_7ac4a7fbdabf4ce0aa8930c10379c206",
+  "A_rows_before_interrupt": 2,
+  "active_batch": "b_9ce2c61d2e664e2d8e4849ff8e2f2548",
+  "unchanged": true,
+  "node_queries_preserved": [
+    "A",
+    "B"
+  ],
+  "failed_tables_removed": [
+    "A",
+    "B"
+  ]
+}
