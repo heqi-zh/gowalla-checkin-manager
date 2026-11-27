@@ -24,6 +24,11 @@ async function main() {
     for (const amount of Object.values(summary.nodes)) {
       assert((await page.locator('#shards').innerText()).includes(amount.toLocaleString('en-US')));
     }
+    await page.waitForSelector('#world-map[data-loaded="true"]');
+    const {bins} = await (await page.request.get(url + '/api/grid')).json();
+    for (const [i,node] of ['A','B'].entries()) {
+      assert.equal(bins.reduce((total,cell) => total + cell[2+i], 0), summary.nodes[node]);
+    }
     await capture('01-入库概况');
     await page.locator('nav a[href="/quality"]').click();
     await page.waitForSelector('.sample-pair .record');
@@ -66,14 +71,21 @@ async function main() {
       assert(returned.some(t => t.includes(row.raw.split('\t')[4]) && t.includes(String(row.line))));
     }
     assert(returned.every(t => t.includes(stamp.slice(0,10))));
+    const sharedPin = page.locator('.checkin-pin.ambiguous').first();
+    await sharedPin.click();
+    for (const record of [pair.first, pair.second]) {
+      assert((await page.locator('.leaflet-popup-content').innerText()).includes(String(record.line)));
+    }
+    assert.equal(await page.locator('tr.selected-row').count(), 2);
     await capture('04-日期筛选');
     await filter(uid, '1999-01-01');
     assert((await page.locator('#results').innerText()).includes('没有符合条件'));
+    assert(await page.locator('#point-panel').isHidden());
     assert.deepEqual(jsErrors, []);
     await fs.writeFile(path.join(root, 'results', 'browser.json'), JSON.stringify({
       batch:summary.batch, passed:true, checked_at:new Date().toISOString(),
       examples:summary.examples, ambiguity_lines:[pair.first.line,pair.second.line],
-      checks:['概况与数据库计数','质量样例','示例 A/B','分页','UTC 单日筛选','歧义两行仍可查询','空结果'],
+      checks:['概况与数据库计数','质量样例','示例 A/B','分页','UTC 单日筛选','歧义两行仍可查询','空结果','全量网格按节点对账','同点地图与表格联动'],
       javascript_errors:jsErrors
     },null,2));
     console.log('Chrome 浏览器验收通过，截图已保存。');

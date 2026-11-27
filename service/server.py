@@ -1,5 +1,7 @@
 """Serve the current imported batch and query the shard selected by user ID."""
 
+from functools import lru_cache
+from threading import Lock
 import json
 import os
 import re
@@ -8,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from storage.db import query
+from storage.db import query, spatial_grid
 from storage.routing import node_for
 
 HERE = Path(__file__).resolve().parent
@@ -22,6 +24,26 @@ ASSETS = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
+
+
+# Serve a fixed allowlist of local map resources.
+for name, mime in {
+    "leaflet.js": "text/javascript", "leaflet.css": "text/css",
+    "countries.json": "application/json", "cities.json": "application/json",
+    "shadcn-theme.css": "text/css",
+}.items():
+    ASSETS["/vendor/" + name] = ("vendor/" + name, mime)
+ASSETS["/maps.js"] = ("maps.js", "text/javascript")
+grid_lock = Lock()
+
+
+@lru_cache(maxsize=2)
+def grid_for(batch):
+    bins = {}
+    for index, node in enumerate(("A", "B")):
+        for y, x, count in spatial_grid(node, batch):
+            bins.setdefault((y, x), [0, 0])[index] = count
+    return [[y, x, *counts] for (y, x), counts in sorted(bins.items())]
 
 
 def read_summary():
@@ -45,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
                          "script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
@@ -63,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
         if route.path == "/api/health":
             self.send_json(200, {"app": "gowalla", "pid": os.getpid()})
             return
-        if route.path not in ("/api/summary", "/api/query"):
+        if route.path not in ("/api/summary", "/api/query", "/api/grid"):
             self.send_json(404, {"error": "未找到页面"})
             return
         try:
@@ -73,6 +95,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route.path == "/api/summary":
             self.send_json(200, summary)
+            return
+        if route.path == "/api/grid":
+            try:
+                with grid_lock:
+                    bins = grid_for(summary["batch"])
+                self.send_json(200, {"batch": summary["batch"], "bins": bins})
+            except RuntimeError:
+                self.send_json(503, {"error": "无法读取两个节点的空间分布"})
             return
         params = parse_qs(route.query)
         try:

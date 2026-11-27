@@ -210,3 +210,11 @@ def query(node, batch, uid, start=None, end=None, limit=100, offset=0):
 
 def drop(node, batch):
     _sql(node, [f"DROP TABLE IF EXISTS {_table(batch)}"])
+
+
+def spatial_grid(node, batch):
+    """Aggregate in one-degree bins, including both geographic upper endpoints."""
+    sql = f"""SELECT least(179, floor(latitude+90)::int),
+                     least(359, floor(longitude+180)::int), count(*)
+              FROM {_table(batch)} GROUP BY 1, 2 ORDER BY 1, 2"""
+    return [tuple(map(int, line.split('|'))) for line in _sql(node, [sql]).splitlines()]

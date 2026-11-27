@@ -36,6 +36,8 @@ function localTime(s) {
 }
 
 function overview(d) {
+  $("node-count").textContent = Object.keys(d.nodes).length;
+  Atlas.world(d.batch).catch(e => { $("world-info").textContent = e.message; });
   for (const k of ["raw","valid"]) $(k).textContent = number(d[k]);
   $("yield").textContent = d.raw ? (100 * d.valid / d.raw).toFixed(3) + "%" : "—";
   const shardRows = [];
@@ -69,7 +71,7 @@ const qualityKinds = {
 };
 
 function showQuality(kind) {
-  if (!(kind in qualityKinds)) kind = "ambiguous";
+  if (!Object.hasOwn(qualityKinds, kind)) kind = "ambiguous";
   const cfg = qualityKinds[kind];
   const items = summary.samples[kind] || [];
   $("quality-tabs").innerHTML = Object.entries(qualityKinds).map(([k,v]) =>
@@ -88,12 +90,19 @@ function showQuality(kind) {
       '</span><code>' + escapeText(raw.replace(/\t/g,"  ")) + '</code></div>';
   };
   $("quality-items").innerHTML = items.length ? items.map((item) => {
+    let link = "";
+    if (kind === "ambiguous" && item.first) {
+      const [uid,stamp] = item.first.raw.split("\t");
+      const day = new Date(stamp).toISOString().slice(0,10);
+      const params = new URLSearchParams({uid,start:day,end:day,case:"1"});
+      link = '<a class="case-link" href="/query?' + params + '">在签到地图上核对 ↗</a>';
+    }
     const records = item.first && item.second ? [item.first,item.second] : [item];
     return '<div class="sample"><div class="sample-label"><span class="tag ' +
       (kind === "invalid" || kind === "duplicates" ? "warm" : "green") + '">' +
       escapeText(item.action) + '</span><strong>' + escapeText(item.reason) +
       '</strong></div><div class="sample-pair">' + records.map(record).join("") +
-      '</div></div>';
+      '</div>'+link+'</div>';
   }).join("") : '<p class="empty">本批次没有此类样例。</p>';
 }
 
@@ -127,6 +136,7 @@ function showRows(d) {
     }).join("") + "</tr>").join("") + "</tbody></table></div>";
 }
 async function runQuery(state, persist=true) {
+  $("point-panel").hidden = true;
   const seq = ++querySequence;
   const params = searchURL(state);
   queryState = state;
@@ -138,7 +148,7 @@ async function runQuery(state, persist=true) {
   $("results").innerHTML = '<p class="empty">正在查询…</p>';
   try {
     const data = await getJSON("/api/query?" + params);
-    if (seq === querySequence) showRows(data);
+    if (seq === querySequence) { showRows(data); Atlas.plot(data); }
   } catch (e) {
     if (seq === querySequence) {
       message(e.message);
