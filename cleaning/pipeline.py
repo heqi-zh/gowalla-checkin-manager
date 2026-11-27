@@ -9,7 +9,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from storage.routing import node_for
 
 
 SAMPLE_LIMIT = 8
@@ -121,11 +120,10 @@ class DiskIndex:
 
 def _run(source, work, index):
     stats = dict(raw=0, invalid=0, duplicates=0, valid=0, zero_raw=0, ambiguous=0,
-                 ambiguous_rows=0, invalid_reasons=Counter(), node_counts={"A": 0, "B": 0},
+                 ambiguous_rows=0, invalid_reasons=Counter(),
                  samples={k: [] for k in ("invalid", "duplicates", "ambiguous", "zero")})
     with ExitStack() as stack:
-        files = {n: stack.enter_context((work / (n.lower() + ".tsv")).open("w", encoding="utf-8"))
-                 for n in ("A", "B")}
+        output = stack.enter_context((work / "records.tsv").open("w", encoding="utf-8"))
         audit = stack.enter_context((work / "quality.jsonl").open("w", encoding="utf-8"))
         opener = gzip.open if source.suffix.lower() == ".gz" else open
         lines = stack.enter_context(opener(source, "rb"))
@@ -163,15 +161,13 @@ def _run(source, work, index):
                 stats["ambiguous"] += int(new_conflict)
                 stats["ambiguous_rows"] += 1 + int(new_conflict)
                 record(kind, number, raw, "同一用户同一时刻同坐标关联不同地点", "保留并标记", original)
-            node = node_for(user)
-            files[node].write(f"{number}\t{user}\t{stamp}\t{lat}\t{lon}\t{place}\n")
-            stats["node_counts"][node] += 1
+            output.write(f"{number}\t{user}\t{stamp}\t{lat}\t{lon}\t{place}\n")
             stats["valid"] += 1
     return stats
 
 
 def prepare(source: Path, stage: Path) -> dict:
-    """Read plain/gzipped TSV; publish a.tsv, b.tsv and quality.jsonl after success."""
+    """Read plain/gzipped TSV; publish records.tsv and quality.jsonl after success."""
     source, stage = Path(source), Path(stage)
     stage.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".clean-", dir=stage) as directory:
@@ -184,6 +180,6 @@ def prepare(source: Path, stage: Path) -> dict:
                 stats = _run(source, work, DiskIndex(db))
             finally:
                 db.close()
-        for name in ("a.tsv", "b.tsv", "quality.jsonl"):
+        for name in ("records.tsv", "quality.jsonl"):
             (work / name).replace(stage / name)
     return stats

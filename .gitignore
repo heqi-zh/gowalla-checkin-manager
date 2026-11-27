@@ -9,3 +9,4 @@ __pycache__/
 /*.zip
 /results/batches/*
 !/results/batches/b_9ce2c61d2e664e2d8e4849ff8e2f2548/
+!/results/batches/b_14b08b6591b34b8bad85fcb94240b4ba/

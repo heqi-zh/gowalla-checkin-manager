@@ -24,7 +24,7 @@ class CleaningTests(unittest.TestCase):
     def events(self):
         return [json.loads(row) for row in (self.stage / "quality.jsonl").read_text(encoding="utf-8").splitlines()]
 
-    def test_ordered_sharding_normalization_and_audit(self):
+    def test_ordered_output_normalization_and_audit(self):
         first = "0\t2010-01-01T00:00:00Z\t0\t0\t10"
         duplicate = "0\t2010-01-01T08:00:00+08:00\t0.0\t-0\t010"
         rows = [first, duplicate, first[:-2] + "11", first[:-2] + "12",
@@ -32,12 +32,11 @@ class CleaningTests(unittest.TestCase):
         stats = self.clean(rows)
         self.assertEqual((stats["raw"], stats["valid"], stats["zero_raw"]), (6, 5, 6))
         self.assertEqual((stats["duplicates"], stats["ambiguous"], stats["ambiguous_rows"]), (1, 1, 3))
-        self.assertEqual(stats["node_counts"], {"A": 4, "B": 1})
         duplicate_event = stats["samples"]["duplicates"][0]
         self.assertEqual(duplicate_event["first"], {"line": 1, "raw": first})
         self.assertEqual(duplicate_event["second"], {"line": 2, "raw": duplicate})
         self.assertEqual(len(self.events()), 9)
-        self.assertEqual((self.stage / "b.tsv").read_text(encoding="utf-8").split("\t")[:3],
+        self.assertEqual((self.stage / "records.tsv").read_text(encoding="utf-8").splitlines()[-1].split("\t")[:3],
                          ["6", "1", "2010-01-01T00:00:00Z"])
 
     def test_reordered_users_and_spill(self):
@@ -78,7 +77,7 @@ class CleaningTests(unittest.TestCase):
                 s = self.clean([a, b, equiv, edge])
                 self.assertEqual((s["valid"], s["duplicates"], s["invalid"]), (2, 1, 1))
                 self.assertEqual(s["samples"]["duplicates"][0]["first"]["line"], 2)
-                stored = (self.stage / "b.tsv").read_text(encoding="utf-8")
+                stored = (self.stage / "records.tsv").read_text(encoding="utf-8")
                 self.assertIn("1.000000000000000000000000000001", stored)
                 self.assertIn("1.000000000000000000000000000002", stored)
                 self.assertIn("-12.000000000000000000000000000001", stored)
@@ -100,7 +99,7 @@ class CleaningTests(unittest.TestCase):
         self.clean(["1\t2010-01-01T00:00:00Z\t20\t40\t10"])
         s = self.clean([])
         self.assertEqual(s["raw"], 0)
-        for filename in ("a.tsv", "b.tsv", "quality.jsonl"):
+        for filename in ("records.tsv", "quality.jsonl"):
             self.assertEqual((self.stage / filename).stat().st_size, 0)
 
 

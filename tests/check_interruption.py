@@ -46,7 +46,7 @@ def exercise():
             return
         check(node == "B" and observed.get("batch") == batch, "未观察到预期发布顺序")
         observed["A_rows_before_interrupt"] = db.count("A", batch)
-        check(observed["A_rows_before_interrupt"] == 2, "中断前 A 节点记录数有误")
+        check(observed["A_rows_before_interrupt"] == 3, "中断前 A 节点记录数有误")
         raise InjectedInterrupt
 
     def protect_active(path, value):

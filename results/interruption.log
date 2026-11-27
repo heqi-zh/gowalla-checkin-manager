@@ -1,10 +1,10 @@
-批次 b_7ac4a7fbdabf4ce0aa8930c10379c206，开始全量清洗
+批次 b_b7770ceba4764e4fa760f43b5d5589fe，开始全量清洗
 导入节点 A
 导入节点 B
 {
-  "batch": "b_7ac4a7fbdabf4ce0aa8930c10379c206",
-  "A_rows_before_interrupt": 2,
-  "active_batch": "b_9ce2c61d2e664e2d8e4849ff8e2f2548",
+  "batch": "b_b7770ceba4764e4fa760f43b5d5589fe",
+  "A_rows_before_interrupt": 3,
+  "active_batch": "b_14b08b6591b34b8bad85fcb94240b4ba",
   "unchanged": true,
   "node_queries_preserved": [
     "A",

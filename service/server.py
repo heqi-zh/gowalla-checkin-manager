@@ -1,4 +1,4 @@
-"""Serve the current imported batch and query the shard selected by user ID."""
+"""Serve the current imported batch and query a complete replica."""
 
 from functools import lru_cache
 from threading import Lock
@@ -11,7 +11,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from storage.db import query, spatial_grid
-from storage.routing import node_for
 
 HERE = Path(__file__).resolve().parent
 ACTIVE = HERE.parent / "runtime" / "active.json"
@@ -39,11 +38,10 @@ grid_lock = Lock()
 
 @lru_cache(maxsize=2)
 def grid_for(batch):
-    bins = {}
-    for index, node in enumerate(("A", "B")):
-        for y, x, count in spatial_grid(node, batch):
-            bins.setdefault((y, x), [0, 0])[index] = count
-    return [[y, x, *counts] for (y, x), counts in sorted(bins.items())]
+    try:
+        return "A", spatial_grid("A", batch)
+    except RuntimeError:
+        return "B", spatial_grid("B", batch)
 
 
 def read_summary():
@@ -93,14 +91,17 @@ class Handler(BaseHTTPRequestHandler):
         except FileNotFoundError:
             self.send_json(503, {"error": "尚无已完成的导入批次。请先运行导入命令。"})
             return
+        if summary.get("storage_mode") != "full-replica":
+            self.send_json(503, {"error": "请运行 manage.py demo 将旧批次升级为双节点全量副本。"})
+            return
         if route.path == "/api/summary":
             self.send_json(200, summary)
             return
         if route.path == "/api/grid":
             try:
                 with grid_lock:
-                    bins = grid_for(summary["batch"])
-                self.send_json(200, {"batch": summary["batch"], "bins": bins})
+                    node, bins = grid_for(summary["batch"])
+                self.send_json(200, {"batch": summary["batch"], "bins": bins, "node": node})
             except RuntimeError:
                 self.send_json(503, {"error": "无法读取两个节点的空间分布"})
             return
@@ -123,13 +124,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(error)})
             return
         page_size = 25
-        node = node_for(uid)
-        try:
-            rows = query(node, summary["batch"], uid, start, end,
-                         limit=page_size + 1, offset=(page - 1) * page_size)
-        except Exception as error:
-            self.log_error("节点查询失败 %r", error)
-            self.send_json(503, {"error": f"节点 {node} 暂时无法查询，请检查数据库状态。"})
+        selected = params.get("node", ["auto"])[0]
+        if selected not in ("auto", "A", "B"):
+            self.send_json(400, {"error": "节点参数无效"})
+            return
+        nodes = ("A", "B") if selected == "auto" else (selected,)
+        for node in nodes:
+            try:
+                rows = query(node, summary["batch"], uid, start, end,
+                             limit=page_size + 1, offset=(page - 1) * page_size)
+                break
+            except RuntimeError as error:
+                self.log_error("节点查询失败 %r", error)
+        else:
+            self.send_json(503, {"error": "所选副本暂时无法查询"})
             return
         for row in rows:
             # 浏览器的 Number 无法准确表示全部 PostgreSQL bigint 值。

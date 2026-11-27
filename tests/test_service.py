@@ -20,7 +20,7 @@ class ServiceTest(unittest.TestCase):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-        self.summary = patch("service.server.read_summary", return_value={"batch": "example"})
+        self.summary = patch("service.server.read_summary", return_value={"batch": "example", "storage_mode":"full-replica"})
         self.summary.start()
 
     def tearDown(self):
@@ -53,6 +53,11 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(data["rows"][0]["location_id"], "9007199254740999")
             self.assertEqual(data["rows"][0]["latitude"], row["latitude"])
 
+    def test_auto_falls_back_to_full_replica(self):
+        with patch("service.server.query", side_effect=[RuntimeError("A offline"), []]):
+            status, data = self.fetch("/api/query?uid=0")
+            self.assertEqual((status, data["node"]), (200, "B"))
+
     def test_invalid_requests_do_not_query_database(self):
         with patch("service.server.query") as select:
             for params in ["uid=-1", "uid=hello", "uid=9&page=0",
@@ -63,7 +68,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_odd_user_and_empty_result(self):
         with patch("service.server.query", return_value=[]):
-            status, data = self.fetch("/api/query?uid=1")
+            status, data = self.fetch("/api/query?uid=1&node=B")
             self.assertEqual((status, data["node"], data["rows"]), (200, "B", []))
             self.assertFalse(data["has_more"])
 

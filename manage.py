@@ -25,7 +25,7 @@ EVIDENCE = ROOT / "results"
 SOURCE = ROOT / "测试数据loc-gowalla_totalCheckins.txt.gz"
 ORIGINAL_SHA = "c1c3e19effba649b6c89aeab3c1f9459fad88cfdc2b460fc70fd54e295d83ea0"
 EXPECTED = {"raw": 6442892, "invalid": 29, "duplicates": 601, "valid": 6442262,
-            "zero_raw": 135, "nodes": {"A": 3261723, "B": 3180539}}
+            "zero_raw": 135, "nodes": {"A": 6442262, "B": 6442262}}
 URL = "http://127.0.0.1:8765"
 
 
@@ -53,7 +53,7 @@ def digest(source):
 
 def checked_counts(summary):
     counts = {node: db.count(node, summary["batch"]) for node in ("A", "B")}
-    if counts != summary["node_counts"] or sum(counts.values()) != summary["valid"]:
+    if any(n != summary["valid"] for n in counts.values()):
         raise ValueError("数据库节点计数与清洗统计不符")
     if summary["raw"] != summary["valid"] + summary["invalid"] + summary["duplicates"]:
         raise ValueError("原始行、有效行和剔除行无法对账")
@@ -72,7 +72,7 @@ def publish(source):
     started = time.monotonic()
     batch = "b_" + uuid.uuid4().hex
     folder = EVIDENCE / "batches" / batch
-    summary = {"batch": batch, "source": source.name, "sha256": digest(source),
+    summary = {"batch": batch, "storage_mode": "full-replica", "source": source.name, "sha256": digest(source),
                "started_at": datetime.now(timezone.utc).isoformat(), "rule_version": "1.1"}
     print(f"批次 {batch}，开始全量清洗", flush=True)
     teaching_set = summary["sha256"] == ORIGINAL_SHA
@@ -83,11 +83,14 @@ def publish(source):
             summary.update(prepare(source, stage))
             for node in ("A", "B"):
                 print(f"导入节点 {node}", flush=True)
-                db.load(node, batch, stage / (node.lower() + ".tsv"))
+                db.load(node, batch, stage / "records.tsv")
             summary["nodes"] = checked_counts(summary)
             if teaching_set:
                 summary["assignment_difference"] = summary["raw"] - summary["assignment_rows"]
                 summary["source_note"] = "题面给出 6,442,890 条，源文件实测多 2 行；各项统计以源文件为准。"
+            summary["fingerprints"] = {n: db.fingerprint(n, batch) for n in ("A", "B")}
+            if summary["fingerprints"]["A"] != summary["fingerprints"]["B"]:
+                raise ValueError("两个节点的全量内容指纹不一致，取消发布")
             check_reference(summary)
             summary["examples"] = {n: db.example(n, batch) for n in ("A", "B")}
             summary["seconds"] = round(time.monotonic() - started, 2)
@@ -168,7 +171,7 @@ def verify():
     if counts != summary["nodes"]:
         raise ValueError("已发布记录和当前数据库不一致")
     result = {"batch": summary["batch"], "verified_at": datetime.now(timezone.utc).isoformat(),
-              "nodes": counts, "total": sum(counts.values()), "source": summary["source"],
+              "nodes": counts, "total": summary["valid"], "physical_rows": sum(counts.values()), "source": summary["source"],
               "official_dataset": summary["sha256"] == ORIGINAL_SHA}
     atomic_json(EVIDENCE / "verification.json", result)
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -183,12 +186,17 @@ def main():
     args = parser.parse_args()
     with lifecycle_lock():
         if args.cmd == "demo":
-            if not ACTIVE.exists() and not SOURCE.is_file():
+            active = json.loads(ACTIVE.read_text(encoding="utf8")) if ACTIVE.exists() else {}
+            migrate = active.get("storage_mode") != "full-replica"
+            if migrate and active and active.get("sha256") != ORIGINAL_SHA:
+                raise RuntimeError("旧版自定义批次请先使用 manage.py import 加原文件路径重新导入")
+            if migrate and not SOURCE.is_file():
                 raise FileNotFoundError(f"请将课程压缩包放在项目根目录：{SOURCE.name}")
             db.init()
             db.start()
-            if not ACTIVE.exists():
+            if migrate:
                 publish(SOURCE)
+                stop_web()
             verify()
             start_web()
         elif args.cmd == "init":

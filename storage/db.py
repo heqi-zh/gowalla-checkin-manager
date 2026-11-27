@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import tempfile
 
-from .routing import node_for
 from .locking import file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,13 +161,12 @@ def _table(batch):
 
 
 def load(node, batch, tsv):
-    """一次事务完成批次建表、导入、分片与值域校验以及索引创建。"""
+    """一次事务完成批次建表、导入、值域校验以及索引创建。"""
     table = _table(batch)
     _cluster(node)
-    mod = 0 if node == "A" else 1
     create = f"""CREATE TABLE {table} (
         line_no bigint PRIMARY KEY CHECK (line_no > 0),
-        user_id bigint NOT NULL CHECK (user_id >= 0 AND user_id % 2 = {mod}),
+        user_id bigint NOT NULL CHECK (user_id >= 0),
         checked_at timestamptz NOT NULL,
         latitude numeric NOT NULL CHECK (latitude BETWEEN -90 AND 90),
         longitude numeric NOT NULL CHECK (longitude BETWEEN -180 AND 180),
@@ -182,6 +180,15 @@ def load(node, batch, tsv):
 
 def count(node, batch):
     return int(_sql(node, [f"SELECT count(*) FROM {_table(batch)}"]))
+
+
+def fingerprint(node, batch):
+    """Hash all six stored fields in source-line order using bounded blocks."""
+    sql = f"""SELECT encode(sha256(convert_to(string_agg(concat_ws('|',
+        line_no, user_id, extract(epoch FROM checked_at), latitude, longitude, location_id),
+        chr(10) ORDER BY line_no), 'UTF8')), 'hex')
+        FROM {_table(batch)} GROUP BY line_no / 4096 ORDER BY line_no / 4096"""
+    return hashlib.sha256(_sql(node, [sql]).encode("ascii")).hexdigest()
 
 
 def example(node, batch):
@@ -198,9 +205,8 @@ def _day(value):
 def query(node, batch, uid, start=None, end=None, limit=100, offset=0):
     """起止日期均含当日，按 UTC 解释。SQL 中只插入已校验的类型值。"""
     table = _table(batch)
-    routed = node_for(uid)
-    if node != routed:
-        raise ValueError(f"该用户的记录位于节点 {routed}")
+    if isinstance(uid, bool) or not re.fullmatch(r"[0-9]{1,19}", str(uid)):
+        raise ValueError("用户 ID 必须是非负整数")
     user = int(uid)
     if user > 9223372036854775807:
         raise ValueError("用户 ID 超出 bigint 范围")

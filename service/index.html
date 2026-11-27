@@ -24,8 +24,8 @@
     <div id="world-map" class="map" aria-label="全球签到热力图"></div>
     <div class="map-foot"><span id="world-info" aria-live="polite">正在读取两节点统计…</span><a href="/quality?kind=ambiguous">查看同点异址样例 ↗</a></div></article>
     <div class="overview-grid">
-      <article class="panel shard-panel"><div class="panel-head"><h2>节点分布</h2><span class="meta">独立数据库计数</span></div>
-      <div class="split-bar" aria-hidden="true"><span id="split-a"></span><span id="split-b"></span></div>
+      <article class="panel shard-panel"><div class="panel-head"><h2>全量副本</h2><span class="meta">每个节点独立计数</span></div>
+
       <div id="shards"></div></article>
       <article class="panel"><div class="panel-head"><h2>清洗结果</h2><a href="/quality">查看样例 ↗</a></div><div id="clean-stats"></div></article>
     </div>
@@ -40,7 +40,7 @@
   <section id="query" hidden>
     <article class="panel query-controls"><h2>查询条件</h2>
       <form id="filters"><label>用户 ID<input name="uid" id="uid" required pattern="[0-9]+" inputmode="numeric" placeholder="输入用户 ID" autocomplete="off"></label><label>开始日期（UTC）<input name="start" id="start" type="date"></label><label>结束日期（UTC）<input name="end" id="end" type="date"></label><button class="primary" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.3"/><path d="m15 15 5 5"/></svg>查询</button></form>
-      <div class="example-row"><span>示例用户</span><button id="example-a" type="button" disabled>节点 A</button><button id="example-b" type="button" disabled>节点 B</button></div>
+      <div class="example-row"><label>读取副本 <select id="read-node"><option value="auto">自动（优先 A）</option><option>A</option><option>B</option></select></label><span>示例用户</span><button id="example-a" type="button" disabled>节点 A</button><button id="example-b" type="button" disabled>节点 B</button></div>
     </article>
     <article id="point-panel" class="panel atlas" hidden><div class="panel-head"><h2>签到点位</h2><span id="point-meta" class="meta"></span></div>
     <div id="point-map" class="map" aria-label="当前页签到点地图"></div><div class="map-foot"><span id="point-info" aria-live="polite"></span><button id="fit-map" type="button">显示本页全部点</button></div>

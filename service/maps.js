@@ -77,11 +77,11 @@ const Atlas = (() => {
         if (weight >= 0.01) kernel.push([dx,dy,weight]);
       }
     }
-    for (const [y,x,a,b] of bins) {
+    for (const [y,x,count] of bins) {
       const cx = scale*x+1, cy = scale*(179-y)+1;
       for (const [dx,dy,weight] of kernel) {
         const row = cy+dy;
-        if (row>=0 && row<height) field[row*width+(cx+dx+width)%width] += (a+b)*weight;
+        if (row>=0 && row<height) field[row*width+(cx+dx+width)%width] += count*weight;
       }
     }
     const max = field.reduce((a,b)=>Math.max(a,b),0);
@@ -112,18 +112,18 @@ const Atlas = (() => {
     map.setMaxZoom(6);
     const heat = L.imageOverlay(heatImage(grid.bins),[[-90,-180],[90,180]],{pane:'heat',interactive:false});
     await new Promise((resolve,reject)=>heat.once('load',resolve).once('error',()=>reject(Error('热力图加载失败'))).addTo(map));
-    const counts=new Map(grid.bins.map(([y,x,a,b])=>[y*360+x,[a,b]]));
+    const counts=new Map(grid.bins.map(([y,x,count])=>[y*360+x,count]));
     let selected;
     map.on('click',({latlng})=>{
       const {lat,lng}=latlng;
       if(lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
       const y=Math.min(179,Math.floor(lat+90)), x=Math.min(359,Math.floor(lng+180));
-      const [a,b]=counts.get(y*360+x)||[0,0];
+      const count=counts.get(y*360+x)||0;
       if(selected) selected.remove();
       selected=L.rectangle([[y-90,x-180],[y-89,x-179]],{weight:2,color:'#343149',fill:false,interactive:false}).addTo(map);
-      note.textContent='所选 1° 网格 · 纬度 '+(y-90)+'° 至 '+(y-89)+'°，经度 '+(x-180)+'° 至 '+(x-179)+'° · A '+a.toLocaleString()+' 条 / B '+b.toLocaleString()+' 条';
+      note.textContent='所选 1° 网格 · 纬度 '+(y-90)+'° 至 '+(y-89)+'°，经度 '+(x-180)+'° 至 '+(x-179)+'° · '+count.toLocaleString()+' 条签到（读取副本 '+grid.node+'）';
     });
-    note.textContent='按签到次数平滑着色 · 点击地图，查看该 1° 网格的实际记录数。';
+    note.textContent='数据来自全量副本 '+grid.node+' · 按签到次数平滑着色 · 点击地图，查看该 1° 网格的实际记录数。';
     document.getElementById('world-map').dataset.loaded = 'true';
   }
 

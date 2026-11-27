@@ -1,10 +1,10 @@
 {
-  "batch": "b_9ce2c61d2e664e2d8e4849ff8e2f2548",
+  "batch": "b_14b08b6591b34b8bad85fcb94240b4ba",
   "passed": true,
-  "checked_at": "2026-11-27T06:32:43.378Z",
+  "checked_at": "2026-11-27T09:49:07.331Z",
   "examples": {
     "A": 0,
-    "B": 1
+    "B": 0
   },
   "ambiguity_lines": [
     182436,
@@ -18,7 +18,7 @@
     "UTC 单日筛选",
     "歧义两行仍可查询",
     "空结果",
-    "全量网格按节点对账",
+    "单副本网格计数及 A/B 查询一致",
     "同点地图与表格联动"
   ],
   "javascript_errors": []

@@ -9,7 +9,7 @@ const page = ({"/":"home","/quality":"quality","/query":"query"})[location.pathn
 const titles = {
   home:["入库概况","Gowalla 位置签到 · 全量导入结果"],
   quality:["质量检查","查看清洗规则、原始行号和真实批次中的处理样例。"],
-  query:["签到查询","按用户 ID 路由至对应节点，按时间查看签到明细。"]
+  query:["签到查询","任选全量副本，按用户和日期查看相同的签到明细。"]
 };
 document.title = titles[page][0] + " · Gowalla";
 $("title").textContent = $("crumb").textContent = titles[page][0];
@@ -44,9 +44,8 @@ function overview(d) {
   for (const name of ["A","B"]) {
     const count = d.nodes[name];
     const percent = d.valid ? (100 * count / d.valid) : 0;
-    $("split-" + name.toLowerCase()).style.flexGrow = String(percent);
     shardRows.push('<div class="shard-row"><div><i class="swatch-' + name.toLowerCase() +
-      '"></i><b>节点 ' + name + '</b><small>' + (name === "A" ? "偶数用户" : "奇数用户") +
+      '"></i><b>节点 ' + name + '</b><small>' + "完整副本" +
       '</small></div><div><strong>' + number(count) + '</strong><small>' + percent.toFixed(2) +
       '%</small></div></div>');
   }
@@ -110,6 +109,7 @@ let queryState = null;
 let querySequence = 0;
 function searchURL(state) {
   const params = new URLSearchParams({uid:state.uid});
+  if (state.node && state.node !== "auto") params.set("node",state.node);
   if (state.start) params.set("start",state.start);
   if (state.end) params.set("end",state.end);
   if (state.page > 1) params.set("page",state.page);
@@ -142,6 +142,7 @@ async function runQuery(state, persist=true) {
   queryState = state;
   if (persist) history.replaceState({}, "", "/query?" + params);
   message("");
+  $("read-node").value = state.node || "auto";
   $("uid").value = state.uid; $("start").value = state.start; $("end").value = state.end;
   $("pager").hidden = true;
   $("result-meta").textContent = "";
@@ -163,18 +164,18 @@ function queryPage() {
     if (uid != null) {
       button.disabled = false;
       button.textContent = "节点 " + name + " · 用户 " + uid;
-      button.onclick = () => runQuery({uid:String(uid),start:"",end:"",page:1});
+      button.onclick = () => runQuery({node:name,uid:String(uid),start:"",end:"",page:1});
     }
   }
   $("filters").onsubmit = e => {
     e.preventDefault();
-    runQuery({uid:$("uid").value.trim(),start:$("start").value,end:$("end").value,page:1});
+    runQuery({node:$("read-node").value,uid:$("uid").value.trim(),start:$("start").value,end:$("end").value,page:1});
   };
   $("prev").onclick = () => runQuery({...queryState,page:queryState.page-1});
   $("next").onclick = () => runQuery({...queryState,page:queryState.page+1});
   const params = new URLSearchParams(location.search);
   if (params.has("uid")) {
-    runQuery({uid:params.get("uid"),start:params.get("start") || "",end:params.get("end") || "",
+    runQuery({node:params.get("node")||"auto",uid:params.get("uid"),start:params.get("start") || "",end:params.get("end") || "",
       page:Number(params.get("page") || 1)},false);
   } else {
     $("results").innerHTML = '<p class="empty">选择一个示例用户，或输入用户 ID 查看签到。</p>';

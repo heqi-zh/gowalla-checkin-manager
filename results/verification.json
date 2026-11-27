@@ -1,11 +1,12 @@
 {
-  "batch": "b_9ce2c61d2e664e2d8e4849ff8e2f2548",
-  "verified_at": "2026-11-26T18:56:06.561443+00:00",
+  "batch": "b_14b08b6591b34b8bad85fcb94240b4ba",
+  "verified_at": "2026-11-27T09:49:01.498504+00:00",
   "nodes": {
-    "A": 3261723,
-    "B": 3180539
+    "A": 6442262,
+    "B": 6442262
   },
   "total": 6442262,
+  "physical_rows": 12884524,
   "source": "测试数据loc-gowalla_totalCheckins.txt.gz",
   "official_dataset": true
 }

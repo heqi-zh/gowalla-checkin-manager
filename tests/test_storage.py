@@ -5,17 +5,9 @@ import uuid
 from pathlib import Path
 
 from storage import db
-from storage.routing import node_for
 
 
 class RoutingTests(unittest.TestCase):
-    def test_shard_key(self):
-        self.assertEqual(node_for(0), "A")
-        self.assertEqual(node_for("123"), "B")
-        for invalid in (-1, "3.1", "1 OR 1=1", True):
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                node_for(invalid)
-
     def test_invalid_batch_name(self):
         with self.assertRaises(ValueError):
             db.drop("A", "postgres")
@@ -32,21 +24,17 @@ class NodeIntegrationTests(unittest.TestCase):
             self.addCleanup(db.drop, node, self.batch)
         self.tsv = Path(self.temp.name) / "rows.tsv"
 
-    def test_query_each_shard(self):
+    def test_identical_full_replicas(self):
         self.tsv.write_text("1\t22\t2010-01-01T00:00:00Z\t30.5\t110.0\t27\n"
-                            "2\t22\t2010-01-02T23:59:59Z\t30.5\t110.0\t28\n")
-        db.load("A", self.batch, self.tsv)
-        self.tsv.write_text("3\t23\t2010-01-03T00:00:00Z\t31.5\t111.0\t27\n")
-        db.load("B", self.batch, self.tsv)
-        self.assertEqual([db.count(node, self.batch) for node in ("A", "B")], [2, 1])
-        self.assertEqual(db.example("B", self.batch), 23)
-        result = db.query("A", self.batch, 22, "2010-01-02", "2010-01-02")
-        self.assertEqual(result, [{"line_no": 2, "user_id": 22, "checked_at": "2010-01-02T23:59:59Z",
-                                   "latitude": "30.5", "longitude": "110.0", "location_id": 28}])
-        self.assertEqual(db.query("A", self.batch, 22, None, None, 1, 1)[0]["line_no"], 1)
-        self.assertEqual(db.query("A", self.batch, 26, None, None), [])
-        with self.assertRaises(ValueError):
-            db.query("B", self.batch, 22, None, None)
+                            "2\t23\t2010-01-02T23:59:59Z\t31.5\t111.0\t28\n")
+        for node in ("A", "B"):
+            db.load(node, self.batch, self.tsv)
+            self.assertEqual(db.count(node, self.batch), 2)
+            for uid in (22, 23):
+                self.assertEqual(db.query(node,self.batch,uid)[0]["user_id"], uid)
+        self.assertEqual(db.fingerprint("A", self.batch), db.fingerprint("B", self.batch))
+        db._sql("B",[f"UPDATE {db._table(self.batch)} SET location_id=99 WHERE line_no=1"])
+        self.assertNotEqual(db.fingerprint("A", self.batch), db.fingerprint("B", self.batch))
 
     def test_coordinate_and_time_precision(self):
         coordinate = "30.12345678901234567890123456789"
@@ -58,9 +46,9 @@ class NodeIntegrationTests(unittest.TestCase):
         self.assertEqual(rows[0]["checked_at"], "2010-01-01T00:00:00.12004Z")
         self.assertEqual(rows[0]["latitude"], coordinate)
 
-    def test_misrouted_row_rolls_back_whole_batch(self):
+    def test_invalid_row_rolls_back_whole_batch(self):
         self.tsv.write_text("1\t22\t2010-01-01T00:00:00Z\t30\t110\t27\n"
-                            "2\t23\t2010-01-02T00:00:00Z\t30\t110\t27\n")
+                            "2\t23\t2010-01-02T00:00:00Z\t130\t110\t27\n")
         with self.assertRaises(RuntimeError):
             db.load("A", self.batch, self.tsv)
         self.tsv.write_text("")
