@@ -1,8 +1,23 @@
 # Gowalla 签到数据管理系统
 
-系统将课程提供的 Gowalla 签到记录清洗后，按用户 ID 分配到一台 Mac 上的两个独立 PostgreSQL 实例。老师可以用同一个网页查看两边的入库数量、核对异常记录的原始行，再按用户和日期查询签到。两套实例各有数据目录、数据库进程和端口。网页和两个实例都只监听本机回环地址，适合在本机投屏演示。
+系统将课程提供的 Gowalla 签到记录清洗后，按用户 ID 分配到一台电脑上的两个独立 PostgreSQL 实例。老师可以用同一个网页查看两边的入库数量、核对异常记录的原始行，再按用户和日期查询签到。两套实例各有数据目录、数据库进程和端口。网页和两个实例都只监听本机回环地址，适合在本机投屏演示。
 
-## 启动与验收
+## Windows 组员快速开始
+
+把老师的 `测试数据loc-gowalla_totalCheckins.txt.gz` 准备好，再将下面这段发给能操作你电脑终端的 GPT 助手：
+
+> 请在我的 Windows 电脑上原生部署 https://github.com/heqi-zh/gowalla-checkin-manager 。克隆仓库，按 README 检查并复用本机的 Python 3 和 PostgreSQL；缺哪个再装哪个。把课程数据压缩包放到 manage.py 旁边，运行 `py -3 -X utf8 manage.py demo`，等待全量导入完成，核对 A、B 节点的计数，再打开 http://127.0.0.1:8765/ 。后续演示请告诉我如何双击启动和停止。
+
+### 手动部署
+
+1. 安装 Python 3（可选 3.12）和 PostgreSQL 18 Windows 版，保留 Server 与 Command Line Tools。已有完整安装可直接复用。网页、地图库及样式都已随源码提供。[Python 下载](https://www.python.org/downloads/windows/) · [PostgreSQL 下载](https://www.postgresql.org/download/windows/)
+2. 运行 `git clone https://github.com/heqi-zh/gowalla-checkin-manager.git`，再运行 `cd gowalla-checkin-manager`。把老师给的 `测试数据loc-gowalla_totalCheckins.txt.gz` 放在 `manage.py` 旁边。
+3. 双击 `start-windows.cmd`，或在该目录的 PowerShell 运行 `py -3 -X utf8 manage.py demo`。首次自动建两个库、导入和核验；双击启动时会在就绪后打开 http://127.0.0.1:8765/ 。以后双击同一个文件即可复用数据。
+4. 演示结束可执行 `py -3 -X utf8 manage.py stop`。如果系统只有 `python` 命令，把 `py -3` 换为 `python`。项目只用 Python 标准库。
+
+程序会检查 PATH 和 Windows 标准 PostgreSQL 安装目录。自定义安装位置可先在 PowerShell 中设置 `$env:GOWALLA_PG_BIN = 'D:\PostgreSQL\18\bin'`，再从同一个窗口启动。作业节点监听 127.0.0.1 的 55433、55434 端口；使用自动生成的节点密码。工作目录中的 runtime 包含数据库和本地凭据，仅在当前电脑上保留。可用 `py -3 -X utf8 manage.py verify` 独立核验两边计数。
+
+## macOS 启动与验收
 
 在 macOS 终端进入本项目目录。系统使用 Python 3 标准库及 PostgreSQL 自带的命令行程序，已在本机 Python 3.9 和 PostgreSQL 18 环境下验证。应用会搜索可执行文件路径、Postgres.app、Homebrew 和本机已有项目中的 PostgreSQL 工具。自行指定版本时，可将环境变量 `GOWALLA_PG_BIN` 指向包含 `postgres`、`initdb`、`pg_ctl`、`psql` 的同一个目录。
 
@@ -64,7 +79,7 @@ flowchart LR
     query -->|奇数用户| b
 ```
 
-清洗逻辑在 `cleaning/pipeline.py`，写入和查询共用 `storage/routing.py` 中的取模规则。同一个用户的所有记录只需访问一个节点。`storage/db.py` 通过私有 Unix socket 操作两套作业实例，在每个节点用事务完成建表、批量 COPY、索引创建和统计信息更新。数据库约束检查用户奇偶与当前节点是否一致。课程中的两个虚拟节点在此对应两个分片，分别存储不同的签到记录。
+清洗逻辑在 `cleaning/pipeline.py`，写入和查询共用 `storage/routing.py` 中的取模规则。同一个用户的所有记录只需访问一个节点。`storage/db.py` 在 macOS 通过私有 Unix socket、在 Windows 通过本机 TCP 与 SCRAM 认证操作两套作业实例，在每个节点用事务完成建表、批量 COPY、索引创建和统计信息更新。数据库约束检查用户奇偶与当前节点是否一致。课程中的两个虚拟节点在此对应两个分片，分别存储不同的签到记录。
 
 `manage.py` 在两边数据均可用且计数一致后发布当前批次。网页只查询已发布的数据。`service/server.py` 提供页面和接口；查询按 UTC 日期筛选，开始和结束日期均包含当日。结果按时间从新到旧排列，同一时刻按原始行号排列，每页最多 25 条。
 

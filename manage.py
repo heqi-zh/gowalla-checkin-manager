@@ -1,8 +1,6 @@
 """Local lifecycle and atomic publication of complete, independently counted batches."""
 import argparse
-from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
@@ -18,6 +16,7 @@ from urllib.request import urlopen
 import uuid
 
 from storage import db
+from storage.locking import file_lock
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
@@ -40,15 +39,8 @@ def atomic_json(path, data):
     os.replace(f.name, path)
 
 
-@contextmanager
 def lifecycle_lock():
-    RUNTIME.mkdir(parents=True, exist_ok=True)
-    with (RUNTIME / "manage.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise RuntimeError("另一个管理命令正在运行，请稍后重试。")
-        yield
+    return file_lock(RUNTIME / "manage.lock", wait=False)
 
 
 def digest(source):
@@ -105,7 +97,7 @@ def publish(source):
             atomic_json(ACTIVE, summary)
     except BaseException:
         # Interrupts may arrive immediately after the atomic pointer switch.
-        current = json.loads(ACTIVE.read_text()) if ACTIVE.exists() else {}
+        current = json.loads(ACTIVE.read_text(encoding="utf-8")) if ACTIVE.exists() else {}
         if current.get("batch") != batch:
             for node in ("A", "B"):
                 try:
@@ -135,7 +127,8 @@ def start_web():
     with (RUNTIME / "web.log").open("ab") as log:
         child = subprocess.Popen([sys.executable, "-m", "service.server"], cwd=ROOT,
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                 start_new_session=True)
+                                 start_new_session=os.name != "nt",
+                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         for _ in range(60):
             if child.poll() is not None:
@@ -169,7 +162,7 @@ def stop_web():
 
 
 def verify():
-    summary = json.loads(ACTIVE.read_text())
+    summary = json.loads(ACTIVE.read_text(encoding="utf-8"))
     counts = checked_counts(summary)
     check_reference(dict(summary, nodes=counts))
     if counts != summary["nodes"]:
@@ -184,12 +177,21 @@ def verify():
 def main():
     parser = argparse.ArgumentParser(description="Gowalla 签到数据双节点管理")
     cmds = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("init", "start", "stop", "verify"):
+    for name in ("init", "start", "stop", "verify", "demo"):
         cmds.add_parser(name)
     cmds.add_parser("import").add_argument("source", nargs="?", type=Path, default=SOURCE)
     args = parser.parse_args()
     with lifecycle_lock():
-        if args.cmd == "init":
+        if args.cmd == "demo":
+            if not ACTIVE.exists() and not SOURCE.is_file():
+                raise FileNotFoundError(f"请将课程压缩包放在项目根目录：{SOURCE.name}")
+            db.init()
+            db.start()
+            if not ACTIVE.exists():
+                publish(SOURCE)
+            verify()
+            start_web()
+        elif args.cmd == "init":
             db.init()
             db.start()
         elif args.cmd == "import":

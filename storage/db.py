@@ -1,22 +1,23 @@
-"""通过私有 Unix socket 和 PostgreSQL 原生 COPY 操作两套独立实例。"""
-import contextlib
+"""通过本地 TCP 或私有 Unix socket 连接两套 PostgreSQL 实例。"""
 import datetime
-import fcntl
 import functools
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
 
 from .routing import node_for
+from .locking import file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "runtime" / "postgres"
 PORTS = {"A": 55433, "B": 55434}
+TCP = os.name == "nt"
 ROLE = "survey_service"
 BATCH_FORMAT = re.compile(r"b_[0-9a-f]{32}")
 FIELDS = "line_no, user_id, checked_at, latitude, longitude, location_id"
@@ -30,25 +31,33 @@ def _bindir():
     else:
         executable = shutil.which("initdb")
         candidates = [Path(executable).resolve().parent] if executable else []
+        if os.name == "nt":
+            base = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "PostgreSQL"
+            versions = sorted((p for p in base.glob("*") if p.name.isdigit()),
+                              key=lambda p: int(p.name), reverse=True)
+            candidates.extend(p / "bin" for p in versions)
         candidates += sorted(Path("/Applications").glob("Postgres.app/Contents/Versions/*/bin"), reverse=True)
         for prefix in ("/opt/homebrew/opt", "/usr/local/opt"):
             candidates += sorted(Path(prefix).glob("postgresql*/bin"), reverse=True)
         candidates += sorted((Path.home() / "Documents" / "Codex").glob("*/*/work/runtime/pg/bin"), reverse=True)
     for candidate in candidates:
-        if all(os.access(candidate / name, os.X_OK) for name in ("postgres", "initdb", "pg_ctl", "psql")):
+        if all(os.access(candidate / (name + (".exe" if os.name == "nt" else "")), os.X_OK) for name in ("postgres", "initdb", "pg_ctl", "psql")):
             return candidate.resolve()
     raise RuntimeError("找不到完整 PostgreSQL 程序，请设置 GOWALLA_PG_BIN 为其 bin 目录")
 
 
-def _run(program, *args, stdin=None):
+def _run(program, *args, stdin=None, password=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     env.update({"PGAPPNAME": "gowalla-coursework", "PGCONNECT_TIMEOUT": "5", "PGTZ": "UTC"})
+    env["PGCLIENTENCODING"] = "UTF8"
+    if password is not None:
+        env["PGPASSWORD"] = password
     proc = subprocess.run([str(_bindir() / program), *map(str, args)], stdin=stdin,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     if proc.returncode:
         detail = (proc.stderr or proc.stdout).decode(errors="replace").strip()
         raise RuntimeError(f"{program} 失败 ({proc.returncode}): {detail}")
-    return proc.stdout.decode().strip()
+    return proc.stdout.decode("utf-8", errors="strict" if program == "psql" else "replace").strip()
 
 
 def _socket_dir(node):
@@ -66,12 +75,8 @@ def _cluster(node):
     return path
 
 
-@contextlib.contextmanager
 def _control_lock():
-    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (STATE / ".control.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+    return file_lock(STATE / ".control.lock")
 
 
 def init():
@@ -84,15 +89,24 @@ def init():
                 continue
             with tempfile.TemporaryDirectory(prefix=f".init-{node}-", dir=STATE) as temp:
                 path = Path(temp) / "cluster"
-                _run("initdb", "-D", path, "-U", ROLE, "--encoding=UTF8", "--no-locale", "--auth=trust")
-                sock = _socket_dir(node)
-                with (path / "postgresql.conf").open("a") as config:
+                auth = ["--auth=trust"]
+                password_file = Path(temp) / "pwfile"
+                socket_settings = ""
+                hba = f"host all {ROLE} 127.0.0.1/32 scram-sha-256\n"
+                if TCP:
+                    password_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
+                    auth = ["--auth=scram-sha-256", "--pwfile", password_file]
+                else:
+                    socket_settings = f"unix_socket_directories = '{_socket_dir(node)}'\n"
+                    hba = f"local all {ROLE} trust\n" + hba
+                _run("initdb", "-D", path, "-U", ROLE, "--encoding=UTF8", "--no-locale", *auth)
+                if TCP:
+                    password_file.replace(path / ".gowalla-password")
+                with (path / "postgresql.conf").open("a", encoding="utf-8") as config:
                     config.write(f"\nport = {port}\nlisten_addresses = '127.0.0.1'\n"
-                                 f"unix_socket_directories = '{sock}'\nshared_buffers = '32MB'\n"
+                                 f"{socket_settings}shared_buffers = '32MB'\n"
                                  "max_connections = 25\ntimezone = 'UTC'\n")
-                (path / "pg_hba.conf").write_text(
-                    f"local all {ROLE} trust\nhost all all 127.0.0.1/32 scram-sha-256\n"
-                )
+                (path / "pg_hba.conf").write_text(hba, encoding="ascii")
                 (path / ".gowalla-node").write_text(node)
                 path.rename(target)
 
@@ -109,10 +123,11 @@ def start():
     with _control_lock():
         for node in PORTS:
             path = _cluster(node)
-            sock = _socket_dir(node)
-            sock.mkdir(mode=0o700, exist_ok=True)
-            if sock.is_symlink() or sock.stat().st_uid != os.getuid() or sock.stat().st_mode & 0o077:
-                raise RuntimeError(f"作业 socket 目录权限异常：{sock}")
+            if not TCP:
+                sock = _socket_dir(node)
+                sock.mkdir(mode=0o700, exist_ok=True)
+                if sock.is_symlink() or sock.stat().st_uid != os.getuid() or sock.stat().st_mode & 0o077:
+                    raise RuntimeError(f"作业 socket 目录权限异常：{sock}")
             if not _running(path):
                 _run("pg_ctl", "-w", "-t", "30", "-D", path, "-l", STATE / f"{node}.log", "start")
             actual = _sql(node, ["SHOW data_directory"])
@@ -131,12 +146,13 @@ def stop():
 
 
 def _sql(node, commands, stdin=None):
-    _cluster(node)
+    path = _cluster(node)
+    password = (path / ".gowalla-password").read_text(encoding="ascii").strip() if TCP else None
     args = ["-X", "-qAtw", "-v", "ON_ERROR_STOP=1", "-U", ROLE, "-d", "postgres",
-            "-h", _socket_dir(node), "-p", PORTS[node]]
+            "-h", "127.0.0.1" if TCP else _socket_dir(node), "-p", PORTS[node]]
     for command in commands:
         args.extend(["-c", command])
-    return _run("psql", *args, stdin=stdin)
+    return _run("psql", *args, stdin=stdin, password=password)
 
 
 def _table(batch):
